@@ -2,6 +2,7 @@ import random
 import csv
 from datetime import datetime, timedelta
 from pathlib import Path
+from collections import Counter
 
 def generate_products(count, seed=42):
     catalog = [
@@ -55,6 +56,48 @@ def generate_orders(products, count, seed=42):
     
     return orders
 
+def generate_orders_dirty(orders, error_rate=0.05, seed=42):
+    rng = random.Random(seed)
+    dirty_orders = [order.copy() for order in orders]
+    
+    error_count = int(len(dirty_orders) * error_rate)
+    error_indices = rng.sample(range(len(dirty_orders)), error_count)
+    
+    error_index_set = set(error_indices)
+    clean_indices = [i for i in range(len(dirty_orders)) if i not in error_index_set]
+        
+    error_types = [
+        "invalid_quantity",
+        "invalid_price",
+        "invalid_product",
+        "invalid_date",
+        "missing_id",
+        "duplicate_id",
+    ]
+    
+    for i in error_indices:
+        order = dirty_orders[i]
+        error_type = rng.choice(error_types)
+        
+        if error_type == "invalid_quantity":
+            order["quantity"] = 0
+        elif error_type == "invalid_price":
+            order["unit_price"] = -50000
+        elif error_type == "invalid_product":
+            order["product_id"] = "P_INVALID"
+        elif error_type == "invalid_date":
+            order["order_date"] = "2026-13-45"
+        elif error_type == "missing_id":
+            order["order_id"] = None
+        elif error_type == "duplicate_id":
+            if not clean_indices:
+                raise ValueError("No clean orders available for duplicate IDs.")
+            source_index = rng.choice(clean_indices)
+            order["order_id"] = dirty_orders[source_index]["order_id"]
+            
+    return dirty_orders
+        
+
 def export_csv(rows, file_path):
     if not rows:
         raise ValueError("No data to export.")
@@ -71,6 +114,7 @@ def export_csv(rows, file_path):
 if __name__ == "__main__":
     products = generate_products(20)
     orders = generate_orders(products, 1000)
+    dirty_orders = generate_orders_dirty(orders)
     
     print(products[:3])
     print(f"Total products generated: {len(products)}")
@@ -78,7 +122,33 @@ if __name__ == "__main__":
     print(orders[:3])
     print(f"Total orders generated: {len(orders)}")
     
+    print(f"Total dirty orders generated: {len(dirty_orders)}")
+    
+    changed_count = sum(
+        1 for clean, dirty in zip(orders, dirty_orders)
+        if clean != dirty
+    )
+    
+    print(f"Changed orders: {changed_count}")
+    
+    order_ids = [
+        order["order_id"]
+        for order in dirty_orders
+        if order["order_id"] is not None
+    ]
+    
+    counts = Counter(order_ids)
+    
+    duplicate_ids = {
+        order_id: count
+        for order_id, count in counts.items()
+        if count > 1
+    }
+    
+    print("Duplicate IDs:", duplicate_ids)
+    
     export_csv(products, "data/products.csv")
     export_csv(orders, "data/orders.csv")
+    export_csv(dirty_orders, "data/orders_dirty.csv")
     
     print("CSV files exported successfully.")
