@@ -9,7 +9,7 @@ if not db_path.exists():
 conn = sqlite3.connect(db_path)
 
 try:
-    sql = Path("sql/03_aggregation.sql").read_text(encoding="utf-8")
+    sql = Path("sql/04_joins.sql").read_text(encoding="utf-8")
     
     for query in sql.split(";"):
         if query.strip():
